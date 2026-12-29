@@ -801,9 +801,8 @@
             : { action: 'ACTION_REMOVE_VIDEO_BY_VIDEO_ID', removedVideoId: vid }],
         }),
       });
-      toast(r.ok
-        ? (add ? 'Hinzugefügt' : 'Entfernt')
-        : 'Hat nicht geklappt (Status ' + r.status + ')', 3000);
+      const txt = await r.text();
+      toast('Aktion: Status ' + r.status + ' ' + txt.slice(0, 180), 12000);
     } catch (e) { toast('Hat nicht geklappt', 3000); }
   }
   async function loadPlaylists() {
