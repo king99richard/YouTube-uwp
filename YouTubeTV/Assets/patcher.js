@@ -712,8 +712,7 @@
       if (!chapBarList.length) fetchChapters().then(() => { chapBarList = chapList; });
     }
     if (!chapBarList.length) {
-      chapBarEl.style.display = 'block';
-      chapBarEl.querySelector('#chapName').textContent = 'Kapitel-Leiste: vid=' + vid + ' Liste=' + chapBarList.length + ' hash=' + location.hash.slice(0, 50);
+      chapBarEl.style.display = 'none';
       if (vid && Date.now() - (updateChapBar.lastTry || 0) > 5000) {
         updateChapBar.lastTry = Date.now();
         fetchChapters().then(() => { chapBarList = chapList; });
@@ -737,6 +736,67 @@
     track.innerHTML = html;
   }
   setInterval(ensureChapBar, 2000);
+
+
+  // ===================== long-press A context menu: Watch Later =====================
+  let ctxEl, ctxOpen = false, ctxSel = 0, ctxVid = null;
+  const CTX_ITEMS = ['Zu „Später ansehen“ hinzufügen', 'Aus „Später ansehen“ entfernen', 'Abbrechen'];
+  function focusedVideoId() {
+    const el = document.activeElement;
+    const a = el && el.closest ? el.closest('a[href*="v="]') : null;
+    const href = (a && a.getAttribute('href')) || (el && el.getAttribute && el.getAttribute('href')) || '';
+    const m = href.match(/[?&]v=([\w-]{11})/) || location.hash.match(/[?&]v=([\w-]{11})/);
+    return m ? m[1] : null;
+  }
+  function renderCtx() {
+    if (!ctxEl) return;
+    clearPanel(ctxEl, 'Später ansehen');
+    let selRow = null;
+    CTX_ITEMS.forEach((label, i) => {
+      const row = addRow(ctxEl, label, '', i === ctxSel);
+      if (i === ctxSel) selRow = row;
+    });
+    addNote(ctxEl, 'Enter/A: wählen   Back/Esc: schließen');
+    finishPanel(ctxEl, selRow);
+  }
+  function openCtx() {
+    if (!document.body) return;
+    ctxVid = focusedVideoId();
+    if (!ctxVid) { toast('Kein Video ausgewählt', 2500); return; }
+    if (!ctxEl) ctxEl = makePanel();
+    ctxSel = 0;
+    ctxEl.style.display = 'block';
+    ctxOpen = true;
+    renderCtx();
+    overlayOpened();
+  }
+  function closeCtx() { ctxOpen = false; if (ctxEl) ctxEl.style.display = 'none'; overlayClosed(); }
+  async function editWatchLater(add) {
+    const vid = ctxVid;
+    closeCtx();
+    try {
+      const key = window.ytcfg && ytcfg.get && ytcfg.get('INNERTUBE_API_KEY');
+      const r = await fetch('/youtubei/v1/browse/edit_playlist?key=' + key, {
+        method: 'POST', credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          context: { client: { clientName: 'WEB', clientVersion: '2.20250101.00.00', hl: 'de', gl: 'AT' } },
+          playlistId: 'WL',
+          actions: [add
+            ? { action: 'ACTION_ADD_VIDEO', addedVideoId: vid }
+            : { action: 'ACTION_REMOVE_VIDEO_BY_VIDEO_ID', removedVideoId: vid }],
+        }),
+      });
+      toast(r.ok
+        ? (add ? 'Zu „Später ansehen“ hinzugefügt' : 'Aus „Später ansehen“ entfernt')
+        : 'Hat nicht geklappt (Status ' + r.status + ')', 3000);
+    } catch (e) { toast('Hat nicht geklappt', 3000); }
+  }
+  function activateCtx() {
+    if (ctxSel === 0) editWatchLater(true);
+    else if (ctxSel === 1) editWatchLater(false);
+    else closeCtx();
+  }
 
   let favEl, favOpen = false, favSel = 0, lastFavToggle = 0;
   function favRows() { return [{ add: true }].concat(favs); }
@@ -987,6 +1047,18 @@
       if (e.key === 'Escape' || e.key === 'Backspace' || e.key === 'Enter' || e.key === ' ') closeSupport();
       return;
     }
+    if (ctxOpen) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      const n = CTX_ITEMS.length;
+      switch (e.key) {
+        case 'ArrowUp': ctxSel = (ctxSel + n - 1) % n; renderCtx(); break;
+        case 'ArrowDown': ctxSel = (ctxSel + 1) % n; renderCtx(); break;
+        case 'Tab': ctxSel = e.shiftKey ? (ctxSel + n - 1) % n : (ctxSel + 1) % n; renderCtx(); break;
+        case 'Enter': case ' ': activateCtx(); break;
+        case 'Escape': case 'Backspace': closeCtx(); break;
+      }
+      return;
+    }
     if (chapOpen) {
       e.preventDefault(); e.stopImmediatePropagation();
       const n = Math.max(1, chapList.length);
@@ -1127,8 +1199,11 @@
         continue;
       }
       if (!h) {
-        held[key] = { start: now, last: now };
-        if (key === 'Enter') fire('keydown', key); else tap(key);
+        held[key] = { start: now, last: now, longFired: false };
+        if (key !== 'Enter') tap(key);
+      } else if (key === 'Enter' && !h.longFired && now - h.start > 650 && !menuOpen && !favOpen && !laterOpen && !chapOpen && !ctxOpen) {
+        h.longFired = true;
+        openCtx();
       } else if (key !== 'Enter' && now - h.start > rep[0] && now - h.last > rep[1]) {
         h.last = now;
         tap(key);
@@ -1136,7 +1211,7 @@
     }
     for (const key of Object.keys(held)) {
       if (!want.has(key)) {
-        if (key === 'Enter') fire('keyup', key);
+        if (key === 'Enter' && !held[key].longFired) { fire('keydown', key); fire('keyup', key); }
         delete held[key];
       }
     }
