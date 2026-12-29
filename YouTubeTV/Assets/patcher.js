@@ -797,6 +797,15 @@
     const hash = Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('');
     return { Authorization: 'SAPISIDHASH ' + ts + '_' + hash, 'X-Origin': location.origin };
   }
+
+  function ytContext() {
+    const ctx = (window.ytcfg && ytcfg.get && ytcfg.get('INNERTUBE_CONTEXT')) || { client: { clientName: 'TVHTML5', clientVersion: '7.20250101.00.00', hl: 'de', gl: 'AT' } };
+    try {
+      const pageId = ytcfg.get('DELEGATED_SESSION_ID');
+      if (pageId) ctx.user = Object.assign({}, ctx.user, { onBehalfOfUser: pageId });
+    } catch (e) {}
+    return ctx;
+  }
   async function editWatchLater(add, playlistId) {
     const vid = ctxVid;
     closeCtx();
@@ -806,7 +815,7 @@
         method: 'POST', credentials: 'include',
         headers: Object.assign({ 'Content-Type': 'application/json' }, window.__ytAuth ? { Authorization: window.__ytAuth } : await ytAuthHeaders()),
         body: JSON.stringify({
-          context: (window.ytcfg && ytcfg.get && ytcfg.get('INNERTUBE_CONTEXT')) || { client: { clientName: 'TVHTML5', clientVersion: '7.20250101.00.00', hl: 'de', gl: 'AT' } },
+          context: ytContext(),
           playlistId: playlistId || 'WL',
           actions: [add
             ? { action: 'ACTION_ADD_VIDEO', addedVideoId: vid }
@@ -825,7 +834,7 @@
         method: 'POST', credentials: 'include',
         headers: Object.assign({ 'Content-Type': 'application/json' }, window.__ytAuth ? { Authorization: window.__ytAuth } : await ytAuthHeaders()),
         body: JSON.stringify({
-          context: (window.ytcfg && ytcfg.get && ytcfg.get('INNERTUBE_CONTEXT')) || { client: { clientName: 'TVHTML5', clientVersion: '7.20250101.00.00', hl: 'de', gl: 'AT' } },
+          context: ytContext(),
           browseId: 'FEmy_playlists',
         }),
       });
