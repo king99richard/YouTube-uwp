@@ -555,9 +555,16 @@
   // ===================== chapters (added) =====================
   let chapPlayerData = null, chapNextData = null;
   (function () {
+    window.__ytAuth = null;
     const of = window.fetch;
     if (of) window.fetch = function () {
       const url = String((arguments[0] && arguments[0].url) || arguments[0] || '');
+      try {
+        const h = (arguments[1] && arguments[1].headers) || (arguments[0] && arguments[0].headers);
+        const get = (n) => h && (h.get ? h.get(n) : h[n]);
+        const auth = get('Authorization') || get('authorization');
+        if (auth) window.__ytAuth = auth;
+      } catch (e) {}
       const pr = of.apply(this, arguments);
       if (/youtubei\/v1\/(player|next)/.test(url)) {
         pr.then((r) => r.clone().json()).then((d) => {
@@ -568,6 +575,11 @@
     };
     const xo = XMLHttpRequest.prototype.open, xs = XMLHttpRequest.prototype.send;
     XMLHttpRequest.prototype.open = function (m, u) { this.__chapUrl = String(u || ''); return xo.apply(this, arguments); };
+    const xh = XMLHttpRequest.prototype.setRequestHeader;
+    XMLHttpRequest.prototype.setRequestHeader = function (n, v) {
+      if (/^authorization$/i.test(n)) window.__ytAuth = v;
+      return xh.apply(this, arguments);
+    };
     XMLHttpRequest.prototype.send = function () {
       const url = this.__chapUrl || '';
       if (/youtubei\/v1\/(player|next)/.test(url)) {
@@ -792,7 +804,7 @@
       const key = window.ytcfg && ytcfg.get && ytcfg.get('INNERTUBE_API_KEY');
       const r = await fetch('/youtubei/v1/browse/edit_playlist?key=' + key, {
         method: 'POST', credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
+        headers: Object.assign({ 'Content-Type': 'application/json' }, window.__ytAuth ? { Authorization: window.__ytAuth } : await ytAuthHeaders()),
         body: JSON.stringify({
           context: (window.ytcfg && ytcfg.get && ytcfg.get('INNERTUBE_CONTEXT')) || { client: { clientName: 'TVHTML5', clientVersion: '7.20250101.00.00', hl: 'de', gl: 'AT' } },
           playlistId: playlistId || 'WL',
@@ -811,7 +823,7 @@
       const key = window.ytcfg && ytcfg.get && ytcfg.get('INNERTUBE_API_KEY');
       const r = await fetch('/youtubei/v1/browse?key=' + key, {
         method: 'POST', credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
+        headers: Object.assign({ 'Content-Type': 'application/json' }, window.__ytAuth ? { Authorization: window.__ytAuth } : await ytAuthHeaders()),
         body: JSON.stringify({
           context: (window.ytcfg && ytcfg.get && ytcfg.get('INNERTUBE_CONTEXT')) || { client: { clientName: 'TVHTML5', clientVersion: '7.20250101.00.00', hl: 'de', gl: 'AT' } },
           browseId: 'FEmy_playlists',
