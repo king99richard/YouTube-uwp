@@ -792,9 +792,9 @@
       const key = window.ytcfg && ytcfg.get && ytcfg.get('INNERTUBE_API_KEY');
       const r = await fetch('/youtubei/v1/browse/edit_playlist?key=' + key, {
         method: 'POST', credentials: 'include',
-        headers: Object.assign({ 'Content-Type': 'application/json' }, await ytAuthHeaders()),
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          context: { client: { clientName: 'WEB', clientVersion: '2.20250101.00.00', hl: 'de', gl: 'AT' } },
+          context: (window.ytcfg && ytcfg.get && ytcfg.get('INNERTUBE_CONTEXT')) || { client: { clientName: 'TVHTML5', clientVersion: '7.20250101.00.00', hl: 'de', gl: 'AT' } },
           playlistId: playlistId || 'WL',
           actions: [add
             ? { action: 'ACTION_ADD_VIDEO', addedVideoId: vid }
@@ -811,9 +811,9 @@
       const key = window.ytcfg && ytcfg.get && ytcfg.get('INNERTUBE_API_KEY');
       const r = await fetch('/youtubei/v1/browse?key=' + key, {
         method: 'POST', credentials: 'include',
-        headers: Object.assign({ 'Content-Type': 'application/json' }, await ytAuthHeaders()),
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          context: { client: { clientName: 'WEB', clientVersion: '2.20250101.00.00', hl: 'de', gl: 'AT' } },
+          context: (window.ytcfg && ytcfg.get && ytcfg.get('INNERTUBE_CONTEXT')) || { client: { clientName: 'TVHTML5', clientVersion: '7.20250101.00.00', hl: 'de', gl: 'AT' } },
           browseId: 'FEmy_playlists',
         }),
       });
