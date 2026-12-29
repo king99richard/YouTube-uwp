@@ -651,6 +651,7 @@
     try {
       const vid = (location.hash.match(/[?&]v=([\w-]{11})/) || [])[1];
       const key = window.ytcfg && ytcfg.get && ytcfg.get('INNERTUBE_API_KEY');
+      toast('Kapitel-Debug: vid=' + vid + ' key=' + (key ? 'ja' : 'nein') + ' hash=' + location.hash.slice(0, 60), 9000);
       if (!vid || !key) return;
       const ctx = (window.ytcfg && ytcfg.get && ytcfg.get('INNERTUBE_CONTEXT')) || { client: { clientName: 'TVHTML5', clientVersion: '7.20250101.00.00' } };
       for (const ep of ['next', 'player']) {
@@ -660,6 +661,7 @@
           body: JSON.stringify({ context: ctx, videoId: vid }),
         });
         const d = await r.json();
+        toast('Kapitel-Debug: ' + ep + ' Status ' + r.status + ' Keys: ' + Object.keys(d).slice(0, 8).join(','), 9000);
         if (ep === 'next') chapNextData = d; else chapPlayerData = d;
         chapList = parseChapters();
         if (chapList.length) break;
