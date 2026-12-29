@@ -612,6 +612,20 @@
         if (mm) add(mm[3] ? (+mm[1]) * 3600 + (+mm[2]) * 60 + (+mm[3]) : (+mm[1]) * 60 + (+mm[2]), mm[4]);
       });
     }
+    if (!out.length) {
+      try {
+        document.querySelectorAll('script').forEach((sc) => {
+          const txt = sc.textContent || '';
+          const re = /"macroMarkersListItemRenderer":\{"title":\{"simpleText":"([^"]+)"\}[^}]*?"timeDescription":\{"simpleText":"([0-9:]+)"/g;
+          let mm;
+          while ((mm = re.exec(txt))) {
+            const parts = mm[2].split(':').map(Number);
+            let sec = 0; parts.forEach((x) => { sec = sec * 60 + x; });
+            add(sec, mm[1]);
+          }
+        });
+      } catch (e) {}
+    }
     out.sort((a, b) => a.start - b.start);
     return out;
   }
@@ -632,6 +646,27 @@
     addNote(chapEl, 'Enter/A: zum Kapitel springen   Back/Esc: schließen');
     finishPanel(chapEl, selRow);
   }
+
+  async function fetchChapters() {
+    try {
+      const vid = (location.hash.match(/[?&]v=([\w-]{11})/) || [])[1];
+      const key = window.ytcfg && ytcfg.get && ytcfg.get('INNERTUBE_API_KEY');
+      if (!vid || !key) return;
+      const ctx = (window.ytcfg && ytcfg.get && ytcfg.get('INNERTUBE_CONTEXT')) || { client: { clientName: 'TVHTML5', clientVersion: '7.20250101.00.00' } };
+      for (const ep of ['next', 'player']) {
+        const r = await fetch('/youtubei/v1/' + ep + '?key=' + key, {
+          method: 'POST', credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ context: ctx, videoId: vid }),
+        });
+        const d = await r.json();
+        if (ep === 'next') chapNextData = d; else chapPlayerData = d;
+        chapList = parseChapters();
+        if (chapList.length) break;
+      }
+      if (chapOpen) renderChapters();
+    } catch (e) {}
+  }
   function openChapters() {
     if (!document.body) return;
     if (!chapEl) chapEl = makePanel();
@@ -640,6 +675,7 @@
     if (favOpen) closeFav();
     if (laterOpen) closeLater();
     chapList = parseChapters();
+    if (!chapList.length) fetchChapters();
     const v = document.querySelector('video');
     chapSel = 0;
     if (v) chapList.forEach((c, i) => { if (c.start <= v.currentTime) chapSel = i; });
