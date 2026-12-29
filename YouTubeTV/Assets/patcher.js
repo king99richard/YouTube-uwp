@@ -823,7 +823,9 @@
         }),
       });
       const txt = await r.text();
-      toast('Aktion: Status ' + r.status + ' ' + txt.slice(0, 180), 12000);
+      let st = '';
+      try { st = JSON.stringify(JSON.parse(txt).status || JSON.parse(txt).error || ''); } catch (e) {}
+      toast('Aktion: ' + r.status + ' auth=' + (window.__ytAuth ? 'ja' : 'nein') + ' ' + st.slice(0, 160), 12000);
     } catch (e) { toast('Hat nicht geklappt', 3000); }
   }
   async function loadPlaylists() {
