@@ -4,7 +4,11 @@ on:
   workflow_dispatch:
   push:
     branches: [ main ]
-  pull_request:
+    paths-ignore:
+      - '**.md'
+      - '**.svg'
+      - 'wiki.zip'
+      - '.github/workflows/publish-wiki.yml'
 
 permissions:
   contents: write
@@ -15,9 +19,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Keep our patcher
+        shell: pwsh
+        run: Copy-Item YouTubeTV\Assets\patcher.js patcher-keep.js -Force
+
       - name: Unpack project
         shell: pwsh
         run: Expand-Archive -Path src.zip -DestinationPath . -Force
+
+      - name: Restore our patcher
+        shell: pwsh
+        run: Copy-Item patcher-keep.js YouTubeTV\Assets\patcher.js -Force
 
       - name: Rename app
         shell: pwsh
@@ -27,7 +39,7 @@ jobs:
       - name: Set version
         shell: pwsh
         run: |
-          (Get-Content YouTubeTV\Package.appxmanifest) -replace 'Version="1\.0\.0\.0"', 'Version="1.0.${{ github.run_number }}.0"' | Set-Content YouTubeTV\Package.appxmanifest
+          (Get-Content YouTubeTV\Package.appxmanifest) -replace 'Version="[0-9.]+"', 'Version="1.0.6${{ github.run_number }}.0"' | Set-Content YouTubeTV\Package.appxmanifest
 
       - uses: microsoft/setup-msbuild@v2
 
@@ -45,11 +57,7 @@ jobs:
       - name: Build
         shell: pwsh
         run: |
-          msbuild YouTubeTV\YouTubeTV.csproj /p:Configuration=Debug /p:Platform=x64 /p:AppxBundle=Never /p:UapAppxPackageBuildMode=SideloadOnly /p:AppxPackageSigningEnabled=true /p:PackageCertificateKeyFile=YouTubeTV_Key.pfx /p:PackageCertificatePassword=build "/p:AppxPackageDir=$($PWD.Path)\out\"
-
-      - name: Package install zip
-        shell: pwsh
-        run: Compress-Archive -Path out\*, YouTubeTV.cer -DestinationPath YouTubeReVanced-Xbox.zip -Force
+          msbuild YouTubeTV\YouTubeTV.csproj /p:Configuration=Debug /p:Platform=x64 /p:AppxBundle=Never /p:UapAppxPackageBuildMode=SideloadOnly /p:AppxPackageSigningEnabled=true /p:PackageCertificateKeyFile=YouTubeTV_Key.pfx /p:PackageCertificatePassword=build "/p:AppxPackageDir=$($PWD.Path)\out"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -57,10 +65,12 @@ jobs:
           path: |
             out/**
             YouTubeTV.cer
-            YouTubeReVanced-Xbox.zip
+
+      - name: Package release zip
+        shell: pwsh
+        run: Compress-Archive -Path out\* -DestinationPath YouTubeReVanced-Xbox.zip -Force
 
       - name: Create release
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ github.run_number }}
@@ -74,7 +84,7 @@ jobs:
             3. If the install is refused, uninstall the old version first.
             4. Open the app and press **View** (or **F2**) for the ReVanced Menu.
 
-            See the README for controls, settings and troubleshooting.
+            See the wiki for controls, settings and troubleshooting.
           files: |
             YouTubeReVanced-Xbox.zip
             YouTubeTV.cer
