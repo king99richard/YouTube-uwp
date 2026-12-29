@@ -755,10 +755,24 @@
   const CTX_ITEMS = ['Zu „Später ansehen“ hinzufügen', 'Aus „Später ansehen“ entfernen', 'Zur Playlist hinzufügen', 'Von Playlist entfernen', 'Abbrechen'];
   let ctxMode = 'main', ctxPlaylists = [], ctxPlSel = 0, ctxPlAdd = true;
   function focusedVideoId() {
-    const el = document.activeElement;
-    const a = el && el.closest ? el.closest('a[href*="v="]') : null;
-    const href = (a && a.getAttribute('href')) || (el && el.getAttribute && el.getAttribute('href')) || '';
-    const m = href.match(/[?&]v=([\w-]{11})/) || location.hash.match(/[?&]v=([\w-]{11})/);
+    const cands = [document.activeElement,
+      document.querySelector('[class*="focused"]'),
+      document.querySelector('[class*="Focus"]'),
+      document.querySelector('[aria-selected="true"]')];
+    for (const el of cands) {
+      if (!el) continue;
+      const nodes = [el, el.closest && el.closest('a[href*="v="]'),
+        el.querySelector && el.querySelector('a[href*="v="]')];
+      for (const n of nodes) {
+        const href = n && n.getAttribute && n.getAttribute('href');
+        const m = href && href.match(/[?&]v=([\w-]{11})/);
+        if (m) return m[1];
+      }
+      const html = el.innerHTML || '';
+      const m2 = html.match(/[?&]v=([\w-]{11})/);
+      if (m2) return m2[1];
+    }
+    const m = location.hash.match(/[?&]v=([\w-]{11})/);
     return m ? m[1] : null;
   }
   function renderCtx() {
@@ -825,7 +839,7 @@
       const txt = await r.text();
       let st = '';
       try { st = JSON.stringify(JSON.parse(txt).status || JSON.parse(txt).error || ''); } catch (e) {}
-      toast('Aktion: ' + r.status + ' auth=' + (window.__ytAuth ? 'ja' : 'nein') + ' ' + st.slice(0, 160), 12000);
+      toast('Aktion: ' + r.status + ' vid=' + vid + ' ' + st.slice(0, 120), 12000);
     } catch (e) { toast('Hat nicht geklappt', 3000); }
   }
   async function loadPlaylists() {
