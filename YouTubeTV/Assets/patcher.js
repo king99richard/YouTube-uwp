@@ -692,6 +692,44 @@
     closeChapters();
   }
 
+
+  // segmented chapter progress bar
+  let chapBarEl = null, chapBarVid = null, chapBarList = [];
+  function ensureChapBar() {
+    if (chapBarEl || !document.body) return;
+    chapBarEl = document.createElement('div');
+    chapBarEl.style.cssText = 'position:fixed;left:4%;right:4%;bottom:7%;z-index:2147483646;pointer-events:none;font-family:Roboto,Arial,sans-serif;';
+    chapBarEl.innerHTML = '<div id="chapName" style="color:#fff;font-size:22px;font-weight:600;text-shadow:0 1px 4px #000;margin-bottom:6px;"></div><div id="chapTrack" style="position:relative;height:6px;"></div>';
+    document.body.appendChild(chapBarEl);
+    setInterval(updateChapBar, 500);
+  }
+  function updateChapBar() {
+    const v = document.querySelector('video');
+    if (!v || !v.duration || chapOpen || menuOpen || favOpen || laterOpen) { if (chapBarEl) chapBarEl.style.display = 'none'; return; }
+    const vid = (location.hash.match(/[?&]v=([\w-]{11})/) || [])[1];
+    if (vid && vid !== chapBarVid) {
+      chapBarVid = vid; chapBarList = parseChapters();
+      if (!chapBarList.length) fetchChapters().then(() => { chapBarList = chapList; });
+    }
+    if (!chapBarList.length) { chapBarEl.style.display = 'none'; return; }
+    chapBarEl.style.display = 'block';
+    const track = chapBarEl.querySelector('#chapTrack');
+    const nameEl = chapBarEl.querySelector('#chapName');
+    let cur = chapBarList[0];
+    chapBarList.forEach((c) => { if (c.start <= v.currentTime) cur = c; });
+    nameEl.textContent = cur.title + '  ·  ' + fmtTime(Math.floor(v.currentTime)) + ' / ' + fmtTime(Math.floor(v.duration));
+    let html = '';
+    chapBarList.forEach((c, i) => {
+      const end = i + 1 < chapBarList.length ? chapBarList[i + 1].start : v.duration;
+      const left = (c.start / v.duration) * 100;
+      const width = Math.max(0.2, ((end - c.start) / v.duration) * 100 - 0.3);
+      const fill = Math.max(0, Math.min(1, (v.currentTime - c.start) / Math.max(1, end - c.start))) * 100;
+      html += '<div style="position:absolute;left:' + left + '%;width:' + width + '%;height:6px;background:rgba(255,255,255,.35);border-radius:3px;overflow:hidden;"><div style="height:100%;width:' + fill + '%;background:#f03;"></div></div>';
+    });
+    track.innerHTML = html;
+  }
+  setInterval(ensureChapBar, 2000);
+
   let favEl, favOpen = false, favSel = 0, lastFavToggle = 0;
   function favRows() { return [{ add: true }].concat(favs); }
   function renderFav() {
