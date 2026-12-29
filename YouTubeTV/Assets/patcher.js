@@ -696,12 +696,12 @@
   // segmented chapter progress bar
   let chapBarEl = null, chapBarVid = null, chapBarList = [];
   function ensureChapBar() {
-    if (chapBarEl || !document.body) return;
+    if ((chapBarEl && chapBarEl.isConnected) || !document.body) return;
     chapBarEl = document.createElement('div');
     chapBarEl.style.cssText = 'position:fixed;left:4%;right:4%;bottom:7%;z-index:2147483646;pointer-events:none;font-family:Roboto,Arial,sans-serif;';
     chapBarEl.innerHTML = '<div id="chapName" style="color:#fff;font-size:22px;font-weight:600;text-shadow:0 1px 4px #000;margin-bottom:6px;"></div><div id="chapTrack" style="position:relative;height:6px;"></div>';
     document.body.appendChild(chapBarEl);
-    setInterval(updateChapBar, 500);
+    if (!ensureChapBar.timer) ensureChapBar.timer = setInterval(updateChapBar, 500);
   }
   function updateChapBar() {
     const v = document.querySelector('video');
