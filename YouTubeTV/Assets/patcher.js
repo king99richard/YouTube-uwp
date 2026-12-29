@@ -71,6 +71,7 @@
     ['pauseMenu', 'Pause the video while a menu is open'],
     ['stillWatching', 'Dismiss "Are you still watching?" (experimental)'],
     ['#Favorites and Watch Later'],
+    ['openChapters', 'Kapitel anzeigen (Chapters)'],
     ['openFavs', 'Open the Favorites menu'],
     ['openLater', 'Open the Watch Later menu'],
     ['favRoute', 'Channel route (experimental: try A, B or C if opening fails)', ['A', 'B', 'C']],
@@ -97,7 +98,7 @@
     ['reset', 'Reset all settings to defaults'],
   ];
   const isHeader = (i) => ITEMS[i][0].charAt(0) === '#';
-  const ACTIONS = ['reset', 'openFavs', 'openLater', 'showUrl', 'clearData', 'checkNow', 'showErrors', 'openSupport'];
+  const ACTIONS = ['reset', 'openChapters', 'openFavs', 'openLater', 'showUrl', 'clearData', 'checkNow', 'showErrors', 'openSupport'];
   const PAD_KEYS = ['menuPad', 'favPad', 'laterPad'];
 
   // ===================== ad + shorts removal (strips data before the UI sees it) =====================
@@ -454,6 +455,7 @@
   function toggleItem(i) {
     const key = ITEMS[i][0], opts = ITEMS[i][2];
     if (key.charAt(0) === '#') return;
+    if (key === 'openChapters') { closeMenu(); openChapters(); return; }
     if (key === 'openFavs') { closeMenu(); openFav(); return; }
     if (key === 'openLater') { closeMenu(); openLater(); return; }
     if (key === 'openSupport') { closeMenu(); openSupport(); return; }
@@ -548,6 +550,111 @@
     }
   } catch (e) {}
   function saveFavs() { try { localStorage.setItem('ytw_favs', JSON.stringify(favs)); } catch (e) {} }
+
+
+  // ===================== chapters (added) =====================
+  let chapPlayerData = null, chapNextData = null;
+  (function () {
+    const of = window.fetch;
+    if (of) window.fetch = function () {
+      const url = String((arguments[0] && arguments[0].url) || arguments[0] || '');
+      const pr = of.apply(this, arguments);
+      if (/youtubei\/v1\/(player|next)/.test(url)) {
+        pr.then((r) => r.clone().json()).then((d) => {
+          if (url.indexOf('/player') >= 0) chapPlayerData = d; else chapNextData = d;
+        }).catch(() => {});
+      }
+      return pr;
+    };
+    const xo = XMLHttpRequest.prototype.open, xs = XMLHttpRequest.prototype.send;
+    XMLHttpRequest.prototype.open = function (m, u) { this.__chapUrl = String(u || ''); return xo.apply(this, arguments); };
+    XMLHttpRequest.prototype.send = function () {
+      const url = this.__chapUrl || '';
+      if (/youtubei\/v1\/(player|next)/.test(url)) {
+        this.addEventListener('load', () => {
+          try {
+            const d = JSON.parse(this.responseText);
+            if (url.indexOf('/player') >= 0) chapPlayerData = d; else chapNextData = d;
+          } catch (e) {}
+        });
+      }
+      return xs.apply(this, arguments);
+    };
+  })();
+  function parseChapters() {
+    const out = [];
+    const seen = {};
+    function add(start, title) {
+      start = Math.round(start);
+      if (isNaN(start) || seen[start]) return;
+      seen[start] = 1;
+      out.push({ start: start, title: String(title || '').trim() || ('Kapitel ' + (out.length + 1)) });
+    }
+    function walk(o) {
+      if (!o || typeof o !== 'object') return;
+      const m = o.macroMarkersListItemRenderer;
+      if (m) {
+        const title = (m.title && (m.title.simpleText || (m.title.runs || []).map((r) => r.text).join(''))) || '';
+        const t = m.timeDescription && m.timeDescription.simpleText;
+        if (t) {
+          const parts = t.split(':').map(Number);
+          let sec = 0; parts.forEach((x) => { sec = sec * 60 + x; });
+          add(sec, title);
+        }
+      }
+      for (const k in o) walk(o[k]);
+    }
+    [chapNextData, chapPlayerData, window.ytInitialData, window.ytInitialPlayerResponse].forEach(walk);
+    const desc = chapPlayerData && chapPlayerData.videoDetails && chapPlayerData.videoDetails.shortDescription;
+    if (desc) {
+      desc.split('\n').forEach((line) => {
+        const mm = line.match(/(?:^|\s)(\d{1,2}):(\d{2})(?::(\d{2}))?\s+[-\u2013]?\s*(.+)$/);
+        if (mm) add(mm[3] ? (+mm[1]) * 3600 + (+mm[2]) * 60 + (+mm[3]) : (+mm[1]) * 60 + (+mm[2]), mm[4]);
+      });
+    }
+    out.sort((a, b) => a.start - b.start);
+    return out;
+  }
+  function fmtTime(sec) {
+    const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+    return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s).padStart(2, '0');
+  }
+  let chapEl, chapOpen = false, chapSel = 0, chapList = [];
+  function renderChapters() {
+    if (!chapEl) return;
+    clearPanel(chapEl, 'Kapitel');
+    let selRow = null;
+    if (!chapList.length) addNote(chapEl, 'Keine Kapitel in diesem Video gefunden.', 20, 10);
+    chapList.forEach((c, i) => {
+      const row = addRow(chapEl, fmtTime(c.start) + '  ' + c.title, '', i === chapSel);
+      if (i === chapSel) selRow = row;
+    });
+    addNote(chapEl, 'Enter/A: zum Kapitel springen   Back/Esc: schließen');
+    finishPanel(chapEl, selRow);
+  }
+  function openChapters() {
+    if (!document.body) return;
+    if (!chapEl) chapEl = makePanel();
+    if (supportOpen) closeSupport();
+    if (menuOpen) closeMenu();
+    if (favOpen) closeFav();
+    if (laterOpen) closeLater();
+    chapList = parseChapters();
+    const v = document.querySelector('video');
+    chapSel = 0;
+    if (v) chapList.forEach((c, i) => { if (c.start <= v.currentTime) chapSel = i; });
+    chapEl.style.display = 'block';
+    chapOpen = true;
+    renderChapters();
+    overlayOpened();
+  }
+  function closeChapters() { chapOpen = false; if (chapEl) chapEl.style.display = 'none'; overlayClosed(); }
+  function activateChapter() {
+    const c = chapList[chapSel];
+    const v = document.querySelector('video');
+    if (c && v) { v.currentTime = c.start; v.play(); }
+    closeChapters();
+  }
 
   let favEl, favOpen = false, favSel = 0, lastFavToggle = 0;
   function favRows() { return [{ add: true }].concat(favs); }
@@ -796,6 +903,18 @@
     if (supportOpen) {
       e.preventDefault(); e.stopImmediatePropagation();
       if (e.key === 'Escape' || e.key === 'Backspace' || e.key === 'Enter' || e.key === ' ') closeSupport();
+      return;
+    }
+    if (chapOpen) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      const n = Math.max(1, chapList.length);
+      switch (e.key) {
+        case 'ArrowUp': chapSel = (chapSel + n - 1) % n; renderChapters(); break;
+        case 'ArrowDown': chapSel = (chapSel + 1) % n; renderChapters(); break;
+        case 'Tab': chapSel = e.shiftKey ? (chapSel + n - 1) % n : (chapSel + 1) % n; renderChapters(); break;
+        case 'Enter': case ' ': activateChapter(); break;
+        case 'Escape': case 'Backspace': closeChapters(); break;
+      }
       return;
     }
     if (favOpen) {
