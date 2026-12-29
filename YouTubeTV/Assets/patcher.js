@@ -711,7 +711,14 @@
       chapBarVid = vid; chapBarList = parseChapters();
       if (!chapBarList.length) fetchChapters().then(() => { chapBarList = chapList; });
     }
-    if (!chapBarList.length) { chapBarEl.style.display = 'none'; return; }
+    if (!chapBarList.length) {
+      chapBarEl.style.display = 'none';
+      if (vid && Date.now() - (updateChapBar.lastTry || 0) > 5000) {
+        updateChapBar.lastTry = Date.now();
+        fetchChapters().then(() => { chapBarList = chapList; });
+      }
+      return;
+    }
     chapBarEl.style.display = 'block';
     const track = chapBarEl.querySelector('#chapTrack');
     const nameEl = chapBarEl.querySelector('#chapName');
