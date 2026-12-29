@@ -712,7 +712,8 @@
       if (!chapBarList.length) fetchChapters().then(() => { chapBarList = chapList; });
     }
     if (!chapBarList.length) {
-      chapBarEl.style.display = 'none';
+      chapBarEl.style.display = 'block';
+      chapBarEl.querySelector('#chapName').textContent = 'Kapitel-Leiste: vid=' + vid + ' Liste=' + chapBarList.length + ' hash=' + location.hash.slice(0, 50);
       if (vid && Date.now() - (updateChapBar.lastTry || 0) > 5000) {
         updateChapBar.lastTry = Date.now();
         fetchChapters().then(() => { chapBarList = chapList; });
