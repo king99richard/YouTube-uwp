@@ -740,7 +740,8 @@
 
   // ===================== long-press A context menu: Watch Later =====================
   let ctxEl, ctxOpen = false, ctxSel = 0, ctxVid = null;
-  const CTX_ITEMS = ['Zu „Später ansehen“ hinzufügen', 'Aus „Später ansehen“ entfernen', 'Abbrechen'];
+  const CTX_ITEMS = ['Zu „Später ansehen“ hinzufügen', 'Aus „Später ansehen“ entfernen', 'Zur Playlist hinzufügen', 'Von Playlist entfernen', 'Abbrechen'];
+  let ctxMode = 'main', ctxPlaylists = [], ctxPlSel = 0, ctxPlAdd = true;
   function focusedVideoId() {
     const el = document.activeElement;
     const a = el && el.closest ? el.closest('a[href*="v="]') : null;
@@ -750,11 +751,14 @@
   }
   function renderCtx() {
     if (!ctxEl) return;
-    clearPanel(ctxEl, 'Später ansehen');
+    clearPanel(ctxEl, ctxMode === 'playlists' ? (ctxPlAdd ? 'Zur Playlist hinzufügen' : 'Von Playlist entfernen') : 'Video');
     let selRow = null;
-    CTX_ITEMS.forEach((label, i) => {
-      const row = addRow(ctxEl, label, '', i === ctxSel);
-      if (i === ctxSel) selRow = row;
+    const items = ctxMode === 'playlists' ? ctxPlaylists.map((pl) => pl.title) : CTX_ITEMS;
+    const sel = ctxMode === 'playlists' ? ctxPlSel : ctxSel;
+    if (!items.length) addNote(ctxEl, 'Keine Playlists gefunden.', 20, 10);
+    items.forEach((label, i) => {
+      const row = addRow(ctxEl, label, '', i === sel);
+      if (i === sel) selRow = row;
     });
     addNote(ctxEl, 'Enter/A: wählen   Back/Esc: schließen');
     finishPanel(ctxEl, selRow);
@@ -764,14 +768,14 @@
     ctxVid = focusedVideoId();
     if (!ctxVid) { toast('Kein Video ausgewählt', 2500); return; }
     if (!ctxEl) ctxEl = makePanel();
-    ctxSel = 0;
+    ctxSel = 0; ctxMode = 'main';
     ctxEl.style.display = 'block';
     ctxOpen = true;
     renderCtx();
     overlayOpened();
   }
   function closeCtx() { ctxOpen = false; if (ctxEl) ctxEl.style.display = 'none'; overlayClosed(); }
-  async function editWatchLater(add) {
+  async function editWatchLater(add, playlistId) {
     const vid = ctxVid;
     closeCtx();
     try {
@@ -781,21 +785,55 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           context: { client: { clientName: 'WEB', clientVersion: '2.20250101.00.00', hl: 'de', gl: 'AT' } },
-          playlistId: 'WL',
+          playlistId: playlistId || 'WL',
           actions: [add
             ? { action: 'ACTION_ADD_VIDEO', addedVideoId: vid }
             : { action: 'ACTION_REMOVE_VIDEO_BY_VIDEO_ID', removedVideoId: vid }],
         }),
       });
       toast(r.ok
-        ? (add ? 'Zu „Später ansehen“ hinzugefügt' : 'Aus „Später ansehen“ entfernt')
+        ? (add ? 'Hinzugefügt' : 'Entfernt')
         : 'Hat nicht geklappt (Status ' + r.status + ')', 3000);
     } catch (e) { toast('Hat nicht geklappt', 3000); }
   }
+  async function loadPlaylists() {
+    ctxPlaylists = [];
+    try {
+      const key = window.ytcfg && ytcfg.get && ytcfg.get('INNERTUBE_API_KEY');
+      const r = await fetch('/youtubei/v1/browse?key=' + key, {
+        method: 'POST', credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          context: { client: { clientName: 'WEB', clientVersion: '2.20250101.00.00', hl: 'de', gl: 'AT' } },
+          browseId: 'FEmy_playlists',
+        }),
+      });
+      const d = await r.json();
+      const seen = {};
+      (function walk(o) {
+        if (!o || typeof o !== 'object') return;
+        const id = o.playlistId;
+        const title = o.title && (o.title.simpleText || (o.title.runs || []).map((x) => x.text).join(''));
+        if (id && title && !seen[id] && id !== 'WL' && id !== 'LL') { seen[id] = 1; ctxPlaylists.push({ id: id, title: title }); }
+        for (const k in o) walk(o[k]);
+      })(d);
+    } catch (e) {}
+    if (ctxOpen && ctxMode === 'playlists') renderCtx();
+  }
   function activateCtx() {
+    if (ctxMode === 'playlists') {
+      const pl = ctxPlaylists[ctxPlSel];
+      if (pl) editWatchLater(ctxPlAdd, pl.id); else closeCtx();
+      return;
+    }
     if (ctxSel === 0) editWatchLater(true);
     else if (ctxSel === 1) editWatchLater(false);
-    else closeCtx();
+    else if (ctxSel === 2 || ctxSel === 3) {
+      ctxPlAdd = ctxSel === 2;
+      ctxMode = 'playlists'; ctxPlSel = 0; ctxPlaylists = [];
+      renderCtx();
+      loadPlaylists();
+    } else closeCtx();
   }
 
   let favEl, favOpen = false, favSel = 0, lastFavToggle = 0;
@@ -1049,11 +1087,16 @@
     }
     if (ctxOpen) {
       e.preventDefault(); e.stopImmediatePropagation();
-      const n = CTX_ITEMS.length;
+      const n = Math.max(1, ctxMode === 'playlists' ? ctxPlaylists.length : CTX_ITEMS.length);
+      const move = (d) => {
+        if (ctxMode === 'playlists') ctxPlSel = (ctxPlSel + n + d) % n;
+        else ctxSel = (ctxSel + n + d) % n;
+        renderCtx();
+      };
       switch (e.key) {
-        case 'ArrowUp': ctxSel = (ctxSel + n - 1) % n; renderCtx(); break;
-        case 'ArrowDown': ctxSel = (ctxSel + 1) % n; renderCtx(); break;
-        case 'Tab': ctxSel = e.shiftKey ? (ctxSel + n - 1) % n : (ctxSel + 1) % n; renderCtx(); break;
+        case 'ArrowUp': move(-1); break;
+        case 'ArrowDown': move(1); break;
+        case 'Tab': move(e.shiftKey ? -1 : 1); break;
         case 'Enter': case ' ': activateCtx(); break;
         case 'Escape': case 'Backspace': closeCtx(); break;
       }
