@@ -792,7 +792,11 @@
   function openCtx() {
     if (!document.body) return;
     ctxVid = focusedVideoId();
-    if (!ctxVid) { toast('Kein Video ausgewählt', 2500); return; }
+    if (!ctxVid) {
+      const el = document.activeElement;
+      toast('Kein Video: ' + (el ? el.tagName + '.' + String(el.className).slice(0, 80) : 'keins'), 9000);
+      return;
+    }
     if (!ctxEl) ctxEl = makePanel();
     ctxSel = 0; ctxMode = 'main';
     ctxEl.style.display = 'block';
