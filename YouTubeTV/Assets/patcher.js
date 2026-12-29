@@ -775,6 +775,16 @@
     overlayOpened();
   }
   function closeCtx() { ctxOpen = false; if (ctxEl) ctxEl.style.display = 'none'; overlayClosed(); }
+
+  async function ytAuthHeaders() {
+    const m = document.cookie.match(/(?:^|; )SAPISID=([^;]+)/) || document.cookie.match(/(?:^|; )__Secure-3PAPISID=([^;]+)/);
+    if (!m) return {};
+    const ts = Math.floor(Date.now() / 1000);
+    const data = new TextEncoder().encode(ts + ' ' + m[1] + ' ' + location.origin);
+    const buf = await crypto.subtle.digest('SHA-1', data);
+    const hash = Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('');
+    return { Authorization: 'SAPISIDHASH ' + ts + '_' + hash, 'X-Origin': location.origin };
+  }
   async function editWatchLater(add, playlistId) {
     const vid = ctxVid;
     closeCtx();
@@ -782,7 +792,7 @@
       const key = window.ytcfg && ytcfg.get && ytcfg.get('INNERTUBE_API_KEY');
       const r = await fetch('/youtubei/v1/browse/edit_playlist?key=' + key, {
         method: 'POST', credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
+        headers: Object.assign({ 'Content-Type': 'application/json' }, await ytAuthHeaders()),
         body: JSON.stringify({
           context: { client: { clientName: 'WEB', clientVersion: '2.20250101.00.00', hl: 'de', gl: 'AT' } },
           playlistId: playlistId || 'WL',
@@ -802,7 +812,7 @@
       const key = window.ytcfg && ytcfg.get && ytcfg.get('INNERTUBE_API_KEY');
       const r = await fetch('/youtubei/v1/browse?key=' + key, {
         method: 'POST', credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
+        headers: Object.assign({ 'Content-Type': 'application/json' }, await ytAuthHeaders()),
         body: JSON.stringify({
           context: { client: { clientName: 'WEB', clientVersion: '2.20250101.00.00', hl: 'de', gl: 'AT' } },
           browseId: 'FEmy_playlists',
