@@ -19,9 +19,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Keep our patcher
+        shell: pwsh
+        run: Copy-Item YouTubeTV\Assets\patcher.js patcher-keep.js -Force
+
       - name: Unpack project
         shell: pwsh
         run: Expand-Archive -Path src.zip -DestinationPath . -Force
+
+      - name: Restore our patcher
+        shell: pwsh
+        run: Copy-Item patcher-keep.js YouTubeTV\Assets\patcher.js -Force
 
       - name: Rename app
         shell: pwsh
