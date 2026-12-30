@@ -755,7 +755,7 @@
   const CTX_ITEMS = ['Zu „Später ansehen“ hinzufügen', 'Aus „Später ansehen“ entfernen', 'Zur Playlist hinzufügen', 'Von Playlist entfernen', 'Abbrechen'];
   let ctxMode = 'main', ctxPlaylists = [], ctxPlSel = 0, ctxPlAdd = true;
   function focusedVideoId() {
-    const cands = [document.activeElement,
+    const cands = [document.activeElement, document.activeElement && document.activeElement.parentElement, document.activeElement && document.activeElement.parentElement && document.activeElement.parentElement.parentElement,
       document.querySelector('[class*="focused"]'),
       document.querySelector('[class*="Focus"]'),
       document.querySelector('[aria-selected="true"]')];
@@ -769,7 +769,7 @@
         if (m) return m[1];
       }
       const html = el.innerHTML || '';
-      const m2 = html.match(/[?&]v=([\w-]{11})/);
+      const m2 = html.match(/[?&]v=([\w-]{11})/) || html.match(/i\.ytimg\.com\/vi\/([\w-]{11})\//) || html.match(/"videoId":"([\w-]{11})"/);
       if (m2) return m2[1];
     }
     const m = location.hash.match(/[?&]v=([\w-]{11})/);
