@@ -818,10 +818,6 @@
 
   function ytContext() {
     const ctx = (window.ytcfg && ytcfg.get && ytcfg.get('INNERTUBE_CONTEXT')) || { client: { clientName: 'TVHTML5', clientVersion: '7.20250101.00.00', hl: 'de', gl: 'AT' } };
-    try {
-      const pageId = ytcfg.get('DELEGATED_SESSION_ID');
-      if (pageId) ctx.user = Object.assign({}, ctx.user, { onBehalfOfUser: pageId });
-    } catch (e) {}
     return ctx;
   }
   async function editWatchLater(add, playlistId) {
