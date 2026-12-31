@@ -827,9 +827,9 @@
       const key = window.ytcfg && ytcfg.get && ytcfg.get('INNERTUBE_API_KEY');
       const r = await fetch('/youtubei/v1/browse/edit_playlist?key=' + key, {
         method: 'POST', credentials: 'include',
-        headers: Object.assign({ 'Content-Type': 'application/json' }, window.__ytAuth ? { Authorization: window.__ytAuth } : await ytAuthHeaders()),
+        headers: Object.assign({ 'Content-Type': 'application/json' }, await ytAuthHeaders()),
         body: JSON.stringify({
-          context: ytContext(),
+          context: { client: { clientName: 'WEB', clientVersion: '2.20250101.00.00', hl: 'de', gl: 'AT' } },
           playlistId: playlistId || 'WL',
           actions: [add
             ? { action: 'ACTION_ADD_VIDEO', addedVideoId: vid }
